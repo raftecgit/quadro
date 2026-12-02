@@ -8,7 +8,9 @@ const LABELS = [
   {key:"orange", color:"#e07a2e", def:"Bloqueado"},
   {key:"red",    color:"#d4443b", def:"Urgente"},
   {key:"purple", color:"#8a5cc7", def:"Ideia"},
-  {key:"blue",   color:"#2f7fd0", def:"Pesquisa"}
+  {key:"blue",   color:"#2f7fd0", def:"Pesquisa"},
+  {key:"rose",   color:"#c72c5e", def:"Incidente"},
+  {key:"teal",   color:"#1a8f9a", def:"Serviço"}
 ];
 const TINTS = {mar:"#2f7fd0", musgo:"#3f9a5b", ameixa:"#8a5cc7", argila:"#c86a3a", grafite:"#5d6b7a"};
 const TINT_NAMES = {mar:"Azul", musgo:"Verde", ameixa:"Roxo", argila:"Terracota", grafite:"Grafite"};
