@@ -35,12 +35,17 @@ button{cursor:pointer}
 
 /* Topo */
 .d-bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 16px;padding:12px 22px;background:var(--surface);border-bottom:1px solid var(--line);box-shadow:0 1px 3px rgb(0 0 0 / .04)}
-.d-brand{display:flex;align-items:center;gap:14px}
+.d-brand{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+.d-logo-link{display:inline-flex;align-items:center;text-decoration:none}
 .d-logo{height:34px;width:auto;display:block;object-fit:contain}
 @media (prefers-color-scheme: dark){.d-logo{background:#fff;padding:4px 8px;border-radius:7px}}
 .d-brand-txt{display:flex;flex-direction:column;border-left:1px solid var(--line);padding-left:14px}
 .d-brand-title{font-family:var(--font-display);font-size:17px;font-weight:700;letter-spacing:-.01em;line-height:1.2}
 .d-brand-sub{font-size:12px;color:var(--muted)}
+.d-nav{display:inline-flex;flex-wrap:wrap;align-items:center;padding:2px;border-radius:9px;background:var(--soft);border:1px solid var(--line);gap:2px}
+.d-nav-tab{height:28px;padding:0 10px;border-radius:7px;color:var(--muted);font-size:13px;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.d-nav-tab:hover{color:var(--ink);background:color-mix(in oklab, var(--surface) 60%, transparent)}
+.d-nav-tab[aria-current="page"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0 / .08)}
 .d-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .d-ctrl{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted)}
 .d-ctrl select{height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--surface);color:var(--ink);font-size:13px;font-weight:500;max-width:220px}
@@ -194,7 +199,7 @@ button{cursor:pointer}
 @media print{
   body{background:#fff;color:#000}
   .d-bar{position:static;box-shadow:none;padding:8px 0;margin-bottom:10px}
-  .d-controls .d-btn,.d-status,.seg{display:none !important}
+  .d-controls .d-btn,.d-status,.seg,.d-nav{display:none !important}
   .d-main{padding:0;max-width:none}
   .panel,.k-card{break-inside:avoid;box-shadow:none}
 }

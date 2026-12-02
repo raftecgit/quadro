@@ -196,6 +196,10 @@ function renderBoardSelect(){
   sel.replaceChildren(
     h("option", {value:"all", selected:D.boardId === "all"}, "Todos os quadros (" + D.boards.length + ")"),
     D.boards.map(b => h("option", {value:b.id, selected:D.boardId === b.id}, b.name)));
+  const bParam = D.boardId && D.boardId !== "all" ? "&board=" + encodeURIComponent(D.boardId) : "";
+  const nb = $("#dNavBoard"), nt = $("#dNavTable");
+  if(nb) nb.href = "/?view=board" + bParam;
+  if(nt) nt.href = "/?view=table" + bParam;
 }
 
 /* ---------- Filtro de período ---------- */

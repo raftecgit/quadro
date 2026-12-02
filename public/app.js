@@ -422,8 +422,14 @@ async function logout(){
 
 /* ---------- Inicialização ---------- */
 async function boot(){
-  const savedView = lsGet("view");
-  S.view = (savedView === "table" || savedView === "tasks" || savedView === "wa") ? savedView : "board";
+  const params = new URLSearchParams(window.location.search);
+  const qView = params.get("view");
+  const qBoard = params.get("board");
+  if(qBoard) lsSet("board", qBoard);
+  const pickView = (qView === "board" || qView === "table" || qView === "tasks" || qView === "wa") ? qView : lsGet("view");
+  S.view = (pickView === "table" || pickView === "tasks" || pickView === "wa") ? pickView : "board";
+  if(qView) lsSet("view", S.view);
+  if(qView || qBoard){ try { history.replaceState(null, "", "/"); } catch(e){} }
   applyTablePreset("friday");
   hydrateIcons(document);
   bindAuth();
