@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard Gerencial · Quadro da Equipe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/dashboard.css?v=3">
+</head>
+<body>
+<header class="d-bar">
+  <div class="d-brand">
+    <img class="d-logo" src="/logo.png" alt="Raftec Tecnologia">
+    <div class="d-brand-txt">
+      <span class="d-brand-title">Dashboard Gerencial</span>
+      <span class="d-brand-sub" id="dSub">Carregando indicadores…</span>
+    </div>
+  </div>
+  <div class="d-controls">
+    <label class="d-ctrl">
+      <span>Quadro</span>
+      <select id="dBoard" aria-label="Filtrar por quadro"></select>
+    </label>
+    <label class="d-ctrl">
+      <span>Período</span>
+      <select id="dPeriod" aria-label="Filtrar por período">
+        <option value="all">Todo o período</option>
+        <option value="30d">Últimos 30 dias</option>
+        <option value="90d">Últimos 90 dias</option>
+        <option value="month">Mês atual</option>
+        <option value="year">Este ano</option>
+      </select>
+    </label>
+    <div class="d-status" id="dStatus" data-kind="" role="status">Conectando…</div>
+    <button class="d-btn" id="dRefresh" type="button" title="Atualizar dados">Atualizar</button>
+    <button class="d-btn" id="dPrint" type="button" title="Imprimir ou salvar PDF">Imprimir / PDF</button>
+    <button class="d-btn primary" id="dExport" type="button" title="Baixar relatório gerencial em Excel">Exportar Excel</button>
+  </div>
+</header>
+
+<main id="dMain" class="d-main">
+  <div class="d-loading">Carregando dados do dashboard…</div>
+</main>
+
+<div id="dTip" class="d-tip" hidden></div>
+<div id="dToasts" class="d-toasts" aria-live="polite"></div>
+
+<script src="/xlsx.js?v=3"></script>
+<script src="/dashboard.js?v=3"></script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+# Ambiente LOCAL em Docker (espelho da VPS: Postgres 17 + Quadro + Evolution API + Redis)
+# Uso:
+#   cp .env.local.example .env.local
+#   docker compose -f docker-compose.local.yml --env-file .env.local up -d --build
+# Acesso: http://127.0.0.1:3000
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: quadro-local-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-quadro}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-quadrolocal123}
+      POSTGRES_DB: ${POSTGRES_DB:-quadro}
+    volumes:
+      - local_postgres:/var/lib/postgresql/data
+      - ./db/init-local.sql:/docker-entrypoint-initdb.d/01-evolution.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-quadro} -d ${POSTGRES_DB:-quadro}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - quadro_local
+
+  quadro:
+    build: .
+    container_name: quadro-local-app
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${LOCAL_PORT:-3000}:3000"
+    env_file: .env.local
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      TRUST_PROXY: "false"
+      COOKIE_SECURE: "false"
+      DATABASE_URL: postgres://${POSTGRES_USER:-quadro}:${POSTGRES_PASSWORD:-quadrolocal123}@postgres:5432/${POSTGRES_DB:-quadro}
+      EVOLUTION_API_URL: http://evolution-api:8080
+      EVOLUTION_INSTANCE: quadro-raftec-local
+      APP_URL: http://127.0.0.1:${LOCAL_PORT:-3000}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      evolution-api:
+        condition: service_started
+    networks:
+      - quadro_local
+
+  evolution-api:
+    image: evoapicloud/evolution-api:latest
+    container_name: quadro-local-evolution
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8080
+      SERVER_URL: http://evolution-api:8080
+      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY:-local-evo-key-trocar}
+      DATABASE_ENABLED: "true"
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: postgresql://${POSTGRES_USER:-quadro}:${POSTGRES_PASSWORD:-quadrolocal123}@postgres:5432/evolution?schema=public
+      DATABASE_CONNECTION_CLIENT_NAME: evolution_quadro_local
+      DATABASE_SAVE_DATA_INSTANCE: "true"
+      DATABASE_SAVE_DATA_NEW_MESSAGE: "false"
+      DATABASE_SAVE_MESSAGE_UPDATE: "false"
+      DATABASE_SAVE_DATA_CONTACTS: "false"
+      DATABASE_SAVE_DATA_CHATS: "false"
+      DATABASE_SAVE_DATA_LABELS: "false"
+      DATABASE_SAVE_DATA_HISTORIC: "false"
+      CACHE_LOCAL_ENABLED: "false"
+      CACHE_REDIS_ENABLED: "true"
+      CACHE_REDIS_URI: redis://evolution-redis:6379/1
+      CACHE_REDIS_PREFIX_KEY: evolution_quadro_local
+      CACHE_REDIS_SAVE_INSTANCES: "false"
+      CACHE_REDIS_TTL: 3600
+      DEL_INSTANCE: "false"
+      LOG_LEVEL: ERROR,WARN
+    volumes:
+      - local_evolution:/evolution/instances
+    depends_on:
+      postgres:
+        condition: service_healthy
+      evolution-redis:
+        condition: service_started
+    networks:
+      - quadro_local
+
+  evolution-redis:
+    image: redis:7-alpine
+    container_name: quadro-local-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy allkeys-lru
+    volumes:
+      - local_redis:/data
+    networks:
+      - quadro_local
+
+volumes:
+  local_postgres:
+  local_evolution:
+  local_redis:
+
+networks:
+  quadro_local:
+    driver: bridge

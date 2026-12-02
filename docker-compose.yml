@@ -1,0 +1,80 @@
+services:
+  quadro:
+    build: .
+    container_name: quadro-equipe
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      TRUST_PROXY: "true"
+      COOKIE_SECURE: "true"
+      EVOLUTION_API_URL: http://evolution-api:8080
+      EVOLUTION_INSTANCE: quadro-raftec
+      APP_URL: https://projetos.raftec.com.br
+    depends_on:
+      - evolution-api
+    networks:
+      - postgresql-cami_default
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=postgresql-cami_default"
+      - "traefik.http.routers.quadro.rule=Host(`projetos.raftec.com.br`)"
+      - "traefik.http.routers.quadro.entrypoints=websecure"
+      - "traefik.http.routers.quadro.tls=true"
+      - "traefik.http.routers.quadro.tls.certresolver=letsencrypt"
+      - "traefik.http.services.quadro.loadbalancer.server.port=3000"
+      - "traefik.http.services.quadro.loadbalancer.responseforwarding.flushinterval=100ms"
+
+  evolution-api:
+    image: evoapicloud/evolution-api:latest
+    container_name: evolution-api
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8080
+      SERVER_URL: http://evolution-api:8080
+      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY}
+      DATABASE_ENABLED: "true"
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: ${EVOLUTION_DB_URL}
+      DATABASE_CONNECTION_CLIENT_NAME: evolution_quadro
+      DATABASE_SAVE_DATA_INSTANCE: "true"
+      DATABASE_SAVE_DATA_NEW_MESSAGE: "false"
+      DATABASE_SAVE_MESSAGE_UPDATE: "false"
+      DATABASE_SAVE_DATA_CONTACTS: "false"
+      DATABASE_SAVE_DATA_CHATS: "false"
+      DATABASE_SAVE_DATA_LABELS: "false"
+      DATABASE_SAVE_DATA_HISTORIC: "false"
+      CACHE_LOCAL_ENABLED: "false"
+      CACHE_REDIS_ENABLED: "true"
+      CACHE_REDIS_URI: redis://evolution-redis:6379/1
+      CACHE_REDIS_PREFIX_KEY: evolution_quadro
+      CACHE_REDIS_SAVE_INSTANCES: "false"
+      CACHE_REDIS_TTL: 3600
+      DEL_INSTANCE: "false"
+      LOG_LEVEL: ERROR,WARN
+    volumes:
+      - evolution_instances:/evolution/instances
+    depends_on:
+      - evolution-redis
+    networks:
+      - postgresql-cami_default
+
+  evolution-redis:
+    image: redis:7-alpine
+    container_name: evolution-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy allkeys-lru
+    volumes:
+      - evolution_redis:/data
+    networks:
+      - postgresql-cami_default
+
+volumes:
+  evolution_instances:
+  evolution_redis:
+
+networks:
+  postgresql-cami_default:
+    external: true

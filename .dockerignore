@@ -1,0 +1,8 @@
+node_modules
+.env
+.env.local
+.env.*.local
+.git
+docker-compose*.yml
+*.dump
+Logo principal 01.jpg

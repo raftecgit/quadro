@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quadro da Equipe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css?v=5">
+</head>
+<body>
+<section id="auth" class="auth" hidden>
+  <form id="authForm" class="auth-card" novalidate>
+    <div class="auth-brand"><img class="auth-logo" src="/logo.png" alt="Raftec Tecnologia"></div>
+    <h1 id="authTitle">Entrar</h1>
+    <p id="authHint">Use o e-mail e a senha da sua conta.</p>
+    <div id="authErr" class="auth-err" role="alert"></div>
+    <label id="rowName" hidden>Nome<input class="field" id="aName" autocomplete="name" maxlength="80"></label>
+    <label>E-mail<input class="field" id="aEmail" type="email" autocomplete="email" maxlength="200" required></label>
+    <label>Senha<input class="field" id="aPass" type="password" autocomplete="current-password" maxlength="200" required></label>
+    <label id="rowInvite" hidden>Código de convite<input class="field" id="aInvite" autocomplete="off" maxlength="200"></label>
+    <button class="btn primary" id="authSubmit" type="submit">Entrar</button>
+    <div class="auth-switch" id="authSwitch"></div>
+  </form>
+</section>
+
+<div class="app" id="app" hidden>
+  <header class="bar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Quadro da Equipe</div>
+    <button id="boardBtn" class="board-btn" type="button" aria-haspopup="menu"><span class="tint-dot"></span><span class="name" id="boardName">Carregando…</span><span class="ic" data-i="chevron"></span></button>
+    <div class="view-switch" role="tablist" aria-label="Modo de visualização">
+      <button id="viewBoardBtn" class="view-tab" type="button" role="tab" aria-selected="true"><span class="ic" data-i="kanban"></span>Quadro</button>
+      <button id="viewTableBtn" class="view-tab" type="button" role="tab" aria-selected="false"><span class="ic" data-i="table"></span>Tabela</button>
+      <button id="viewTasksBtn" class="view-tab" type="button" role="tab" aria-selected="false"><span class="ic" data-i="tasks"></span>Minhas tarefas</button>
+      <button id="viewWaBtn" class="view-tab" type="button" role="tab" aria-selected="false"><span class="ic" data-i="wa"></span>WhatsApp</button>
+      <a id="openDashboardBtn" class="view-tab" href="/dashboard.html" target="_blank" rel="noopener" title="Abrir dashboards gráficos em nova janela"><span class="ic" data-i="chart"></span>Dashboard<span class="ic ext" data-i="external"></span></a>
+    </div>
+    <div id="boardTools" class="tools">
+      <label class="search" for="q"><span class="ic" data-i="search"></span><input id="q" type="search" placeholder="Buscar cartões" autocomplete="off"></label>
+      <button id="mineBtn" class="chip" type="button" aria-pressed="false">Meus cartões</button>
+      <div id="labelFilters" class="label-filters"></div>
+    </div>
+    <div id="status" class="status" data-kind="" role="status">Conectando…</div>
+    <button id="userBtn" class="user-btn" type="button" aria-haspopup="menu" aria-label="Sua conta"></button>
+  </header>
+  <main id="boardArea" class="board-area"><div id="lists" class="lists"></div></main>
+  <main id="tableArea" class="table-area" hidden></main>
+  <main id="myTasksArea" class="table-area" hidden></main>
+  <main id="waArea" class="table-area" hidden></main>
+</div>
+<div id="modalRoot"></div>
+<div id="dialogRoot"></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<script src="/xlsx.js?v=5"></script>
+<script src="/app.js?v=5"></script>
+</body>
+</html>

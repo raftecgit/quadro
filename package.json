@@ -1,0 +1,23 @@
+{
+  "name": "quadro-equipe",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Quadro kanban para uso interno da equipe (Node.js + PostgreSQL)",
+  "type": "module",
+  "engines": {
+    "node": ">=20.6"
+  },
+  "scripts": {
+    "start": "node --env-file=.env server.js",
+    "db:init": "node --env-file=.env scripts/migrate.js",
+    "user:password": "node --env-file=.env scripts/set-password.js",
+    "user:admin": "node --env-file=.env scripts/set-admin.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "connect-pg-simple": "^10.0.0",
+    "express": "^4.21.2",
+    "express-session": "^1.18.1",
+    "pg": "^8.13.1"
+  }
+}

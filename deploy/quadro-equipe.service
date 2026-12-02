@@ -1,0 +1,20 @@
+[Unit]
+Description=Quadro da Equipe
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=quadro
+Group=quadro
+WorkingDirectory=/opt/quadro-equipe
+ExecStart=/usr/bin/node --env-file=.env server.js
+Environment=NODE_ENV=production
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
