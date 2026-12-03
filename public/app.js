@@ -45,7 +45,7 @@ const S = {
   me:null, users:[], names:{}, config:{inviteRequired:false, hasUsers:true},
   boards:[], boardId:null, lists:[], cards:[], boardLoaded:false, lastSync:null,
   view:"board",
-  table:{from:"", to:"", preset:"friday", label:"all", assignee:"all", list:"all", q:"", sortCol:"list", sortDir:"asc"},
+  table:{from:"", to:"", preset:"friday", label:"all", assignee:"all", lists:new Set(), includeUndated:false, q:"", sortCol:"list", sortDir:"asc"},
   myTasks:{scope:"assigned", showDone:false, loaded:false, loading:false, boards:[], lists:[], cards:[]},
   wa:{loaded:false, loading:false, configured:false, state:"close", instance:"", settings:{enabled:true, notifyAssign:true, notifyComment:true, notifyDueDaily:false, dailyHour:"08:30"}, qrcode:null, pairingCode:null, messages:[], selected:new Set(), draft:"", sending:false, connecting:false},
   activity:{cardId:null, items:[], loading:false},
@@ -99,7 +99,7 @@ function fmtSync(d){ if(!d) return ""; return String(d.getDate()).padStart(2, "0
 function listById(id){ return S.lists.find(l => l.id === id) || null; }
 function isDoneList(l){ return !!(l && /conclu[ií]d|finaliz|entregue|feito|\bdone\b/i.test(l.title || "")); }
 function cardConcluded(c){ return !!c.done || isDoneList(listById(c.listId)); }
-function cardStartDay(c){ return c.startDate || isoToDay(c.createdAt) || ""; }
+function cardStartDay(c){ return c.startDate || ""; }
 function applyTablePreset(preset){
   const t = new Date(); t.setHours(0, 0, 0, 0);
   const to = toDayStr(t);
@@ -477,7 +477,7 @@ function openBoard(id){
   S.boardId = id; S.lists = []; S.cards = []; S.boardLoaded = false;
   S.openCard = null; S.composer = null; S.listComposer = null; S.editingList = null;
   S.filter.labels.clear();
-  S.table.label = "all"; S.table.list = "all";
+  S.table.label = "all"; S.table.lists.clear();
   if(id) lsSet("board", id);
   scheduleRender();
   if(id) loadBoard();
@@ -1613,35 +1613,26 @@ function tableDueState(c){
   if(diff <= 2) return "soon";
   return "";
 }
-function cardInPeriod(c, from, to){
+function cardInPeriod(c, from, to, includeUndated){
   if(!from && !to) return true;
-  if(!cardConcluded(c)) return true;
+  const s = c.startDate || "";
+  const e = c.due || "";
+  if(!s && !e) return !!includeUndated;
   const f = from || "0000-01-01";
   const t = to || "9999-12-31";
-  const s = cardStartDay(c);
-  const e = c.due || s;
-  if(s && e){
-    const lo = s <= e ? s : e;
-    const hi = s <= e ? e : s;
-    if(lo <= t && hi >= f) return true;
-  } else if(s && s >= f && s <= t) return true;
-  else if(e && e >= f && e <= t) return true;
-  const cr = isoToDay(c.createdAt);
-  if(cr && cr >= f && cr <= t) return true;
-  const up = isoToDay(c.updatedAt);
-  if(up && up >= f && up <= t) return true;
-  if((c.comments || []).some(m => { const d = isoToDay(m.at); return d && d >= f && d <= t; })) return true;
-  return false;
+  const lo = (s && e) ? (s <= e ? s : e) : (s || e);
+  const hi = (s && e) ? (s <= e ? e : s) : (s || e);
+  return lo <= t && hi >= f;
 }
 function tableRows(){
   const tf = S.table;
   const listIdx = new Map(S.lists.map((l, i) => [l.id, i]));
   const rows = S.cards.filter(c => {
-    if(!cardInPeriod(c, tf.from, tf.to)) return false;
+    if(!cardInPeriod(c, tf.from, tf.to, tf.includeUndated)) return false;
     if(tf.label !== "all" && !(c.labels || []).includes(tf.label)) return false;
     if(tf.assignee === "__none__"){ if((c.assignees || []).length) return false; }
     else if(tf.assignee !== "all"){ if(!(c.assignees || []).includes(tf.assignee)) return false; }
-    if(tf.list !== "all" && c.listId !== tf.list) return false;
+    if(tf.lists.size && !tf.lists.has(c.listId)) return false;
     if(tf.q){
       const q = tf.q.toLowerCase();
       const mNames = (c.assignees || []).map(nameOf).join(" ").toLowerCase();
@@ -1882,10 +1873,21 @@ function renderTable(){
     sortedUsers.map(id => h("option", {value:id, selected:tf.assignee === id}, nameOf(id))));
   assigneeSel.addEventListener("change", () => { S.table.assignee = assigneeSel.value; scheduleRender(); });
 
-  const listSel = h("select", {id:"t-list", "aria-label":"Lista"},
-    h("option", {value:"all", selected:tf.list === "all"}, "Todas"),
-    S.lists.map(l => h("option", {value:l.id, selected:tf.list === l.id}, l.title)));
-  listSel.addEventListener("change", () => { S.table.list = listSel.value; scheduleRender(); });
+  const listBtns = h("div", {class:"t-seg"},
+    h("span", {class:"side-meta", style:"font-weight:600;margin-right:2px"}, "Listas:"),
+    h("button", {class:"t-seg-btn", type:"button", "aria-pressed":String(tf.lists.size === 0),
+      onclick:() => { S.table.lists.clear(); scheduleRender(); }}, "Todas"),
+    S.lists.map(l => {
+      const on = tf.lists.has(l.id);
+      return h("button", {class:"t-seg-btn", type:"button", "aria-pressed":String(on),
+        title:on ? "Remover filtro " + l.title : "Mostrar lista " + l.title,
+        onclick:() => { if(on) S.table.lists.delete(l.id); else S.table.lists.add(l.id); scheduleRender(); }},
+        h("span", {class:"sw", style:"--c:" + listColor(l)}), l.title);
+    }));
+
+  const hasPeriod = !!(tf.from || tf.to);
+  const undatedChk = h("input", {id:"t-undated", type:"checkbox", checked:!!tf.includeUndated});
+  undatedChk.addEventListener("change", () => { S.table.includeUndated = undatedChk.checked; scheduleRender(); });
 
   const searchIn = h("input", {id:"t-q", type:"search", placeholder:"Filtrar texto…", value:tf.q || "", "aria-label":"Filtrar cartões na tabela"});
   let tqTimer = null;
@@ -1899,11 +1901,12 @@ function renderTable(){
     h("div", {class:"t-frow"},
       h("label", {class:"t-field"}, "Data de início", fromIn),
       h("label", {class:"t-field"}, "Data de fim", toIn),
-      presetBar),
+      presetBar,
+      hasPeriod ? h("label", {class:"check-row", style:"cursor:pointer;font-size:12.5px;padding-bottom:6px;margin-left:4px"}, undatedChk, "Incluir sem data") : null),
+    h("div", {class:"t-frow"}, listBtns),
     h("div", {class:"t-frow"},
       labelBtns,
       h("label", {class:"t-field"}, "Responsável", assigneeSel),
-      h("label", {class:"t-field"}, "Lista", listSel),
       h("label", {class:"t-field t-search-wrap"}, "Buscar", searchIn)));
 
   /* Indicadores KPI */
@@ -1983,7 +1986,7 @@ function renderTable(){
 
   const foot = h("footer", {class:"t-foot"},
     h("div", null, rows.length + (rows.length === 1 ? " cartão." : " cartões.") + " Clique no nome de uma coluna para ordenar ou em uma linha para abrir o cartão."),
-    h("div", null, "Entra no período todo cartão cujo intervalo de início a entrega cruza as datas escolhidas, os cartões ainda em aberto e os que tiveram movimentação nessas datas. Sem data de início, vale a data de criação do cartão."));
+    h("div", null, "O filtro de período usa apenas a Data de início e a Data de entrega do projeto (não a data de cadastro). Cartões sem nenhuma dessas datas ficam ocultos quando há período selecionado — marque “Incluir sem data” ou clique em “Todos” para exibi-los."));
 
   area.replaceChildren(h("div", {class:"t-wrap"}, head, filterCard, kpis, tableCard, foot));
   hydrateIcons(area);
