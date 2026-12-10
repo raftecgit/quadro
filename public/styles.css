@@ -444,3 +444,13 @@ body.modal-open{overflow:hidden}
 .lb-bar{display:flex;align-items:center;gap:10px;color:#fff;font-size:13px}
 .lb-bar .btn{background:rgb(255 255 255 / .14);border-color:rgb(255 255 255 / .24);color:#fff;text-decoration:none}
 .lb-bar .btn:hover{background:rgb(255 255 255 / .24)}
+
+/* Campo de data padrão brasileiro dd/mm/aaaa */
+.br-date{position:relative;display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;background:var(--surface);height:34px;min-width:136px;flex:1}
+.br-date:focus-within{border-color:var(--accent)}
+.br-date-txt{border:0 !important;outline:0 !important;background:transparent !important;padding:0 32px 0 9px !important;height:100% !important;width:100% !important;min-width:0;font-variant-numeric:tabular-nums;color:var(--ink)}
+.br-date-btn{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:28px;height:28px;border:0;border-radius:6px;background:transparent;color:var(--muted);display:grid;place-items:center;padding:0}
+.br-date-btn:hover{background:var(--list);color:var(--ink)}
+.br-date-native{position:absolute;right:2px;top:0;width:28px;height:100%;opacity:0;pointer-events:none}
+.t-field .br-date{width:146px;flex:0 0 auto}
+.hrs-form .br-date{min-width:0}

@@ -37,7 +37,8 @@ const I = {
   timer:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="9" r="5"/><path d="M8 6.3V9l1.8 1.2M6.2 2h3.6"/></svg>',
   users:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="6" cy="5.5" r="2.3"/><path d="M2 13a4 4 0 0 1 8 0"/><circle cx="11.3" cy="6.2" r="1.7"/><path d="M10.5 10a3 3 0 0 1 3.5 3"/></svg>',
   wa:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M8 2a5.8 5.8 0 0 0-5 8.7L2.2 14l3.4-.8A5.8 5.8 0 1 0 8 2z"/><path d="M6.1 5.7c-.2-.4-.4-.4-.6-.4h-.4c-.2 0-.5.2-.6.5-.2.4-.5 1.1.2 2.2.7 1.1 1.8 1.9 2.9 2.2 1.1.3 1.4.1 1.7-.1.3-.2.6-.6.6-.9 0-.2-.1-.3-.3-.4l-.9-.4c-.2-.1-.3-.1-.5.1l-.3.4c-.1.1-.2.1-.4 0-.4-.2-1.1-.7-1.4-1.3-.1-.2 0-.3.1-.4l.3-.3c.1-.1.1-.2.1-.4l-.4-.9z" stroke-width="1.1"/></svg>',
-  img:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="2.8" width="12" height="10.4" rx="1.6"/><circle cx="5.5" cy="6.2" r="1.1"/><path d="M2.5 11.8l3.2-3.2 2.3 2.3 2.2-2.2 3.3 3.1"/></svg>'
+  img:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="2.8" width="12" height="10.4" rx="1.6"/><circle cx="5.5" cy="6.2" r="1.1"/><path d="M2.5 11.8l3.2-3.2 2.3 2.3 2.2-2.2 3.3 3.1"/></svg>',
+  cal:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.2" y="3.2" width="11.6" height="10.6" rx="1.6"/><path d="M5 1.8v2.6M11 1.8v2.6M2.2 6.6h11.6"/></svg>'
 };
 
 /* ---------- Estado ---------- */
@@ -95,6 +96,91 @@ function parseDay(s){ if(!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null; cons
 function toDayStr(d){ return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
 function isoToDay(iso){ if(!iso) return ""; const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : toDayStr(d); }
 function fmtBR(s){ const d = parseDay(s); if(!d) return "—"; return String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear(); }
+function parseBR(str){
+  const t = String(str || "").trim();
+  if(!t) return "";
+  const m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if(!m) return null;
+  const dd = Number(m[1]), mm = Number(m[2]), yyyy = Number(m[3]);
+  if(yyyy < 1900 || yyyy > 2100 || mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+  const d = new Date(yyyy, mm - 1, dd);
+  if(d.getFullYear() !== yyyy || d.getMonth() !== mm - 1 || d.getDate() !== dd) return null;
+  return String(yyyy) + "-" + String(mm).padStart(2, "0") + "-" + String(dd).padStart(2, "0");
+}
+function maskBRDate(raw){
+  const digits = String(raw || "").replace(/\D/g, "").slice(0, 8);
+  if(digits.length <= 2) return digits;
+  if(digits.length <= 4) return digits.slice(0, 2) + "/" + digits.slice(2);
+  return digits.slice(0, 2) + "/" + digits.slice(2, 4) + "/" + digits.slice(4);
+}
+function brDateInput(opts){
+  let curIso = opts.value || "";
+  const txt = h("input", {
+    id:opts.id || null,
+    class:"br-date-txt",
+    type:"text",
+    inputmode:"numeric",
+    maxlength:"10",
+    autocomplete:"off",
+    placeholder:"dd/mm/aaaa",
+    value:curIso ? fmtBR(curIso) : "",
+    "aria-label":opts.ariaLabel || "Data (dd/mm/aaaa)"
+  });
+  const native = h("input", {class:"br-date-native", type:"date", tabindex:"-1", "aria-hidden":"true", value:curIso});
+  const btn = h("button", {class:"br-date-btn", type:"button", tabindex:"-1", title:"Escolher no calendário", "aria-label":"Abrir calendário"}, h("span", {class:"ic", "data-i":"cal"}));
+  btn.addEventListener("click", e => {
+    e.preventDefault(); e.stopPropagation();
+    native.value = curIso || "";
+    try { if(typeof native.showPicker === "function"){ native.showPicker(); return; } } catch(err){}
+    native.focus(); native.click();
+  });
+  native.addEventListener("change", () => {
+    curIso = native.value || "";
+    txt.value = curIso ? fmtBR(curIso) : "";
+    if(opts.id) S.dirty[opts.id] = false;
+    if(opts.onChange) opts.onChange(curIso || null);
+  });
+  txt.addEventListener("input", e => {
+    if(e.inputType && e.inputType.startsWith("delete")) return;
+    const masked = maskBRDate(txt.value);
+    if(txt.value !== masked) txt.value = masked;
+  });
+  const commit = () => {
+    const raw = txt.value.trim();
+    if(!raw){
+      if(curIso !== ""){
+        curIso = ""; native.value = "";
+        if(opts.id) S.dirty[opts.id] = false;
+        if(opts.onChange) opts.onChange(null);
+      }
+      return;
+    }
+    const iso = parseBR(raw);
+    if(!iso){
+      toast("Data inválida. Use o formato dd/mm/aaaa.");
+      txt.value = curIso ? fmtBR(curIso) : "";
+      if(opts.id) S.dirty[opts.id] = false;
+      return;
+    }
+    txt.value = fmtBR(iso);
+    native.value = iso;
+    if(opts.id) S.dirty[opts.id] = false;
+    if(iso !== curIso){
+      curIso = iso;
+      if(opts.onChange) opts.onChange(iso);
+    }
+  };
+  txt.addEventListener("keydown", e => {
+    if(e.key === "Enter"){ e.preventDefault(); commit(); txt.blur(); }
+  });
+  txt.addEventListener("blur", () => { if(!S.rendering) commit(); });
+  const wrap = h("div", {class:"br-date" + (opts.className ? " " + opts.className : "")}, txt, btn, native);
+  wrap.getIso = () => {
+    const p = parseBR(txt.value);
+    return p || curIso || "";
+  };
+  return wrap;
+}
 function fmtSync(d){ if(!d) return ""; return String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear() + " às " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
 function listById(id){ return S.lists.find(l => l.id === id) || null; }
 function isDoneList(l){ return !!(l && /conclu[ií]d|finaliz|entregue|feito|\bdone\b/i.test(l.title || "")); }
@@ -299,7 +385,7 @@ function insertImgIntoRich(ed, att, savedRange, onChanged){
   ed.focus();
   if(onChanged) onChanged();
 }
-function fmtDay(s){ const d = parseDay(s); if(!d) return ""; const y = d.getFullYear() !== new Date().getFullYear() ? " " + d.getFullYear() : ""; return d.getDate() + " " + MONTHS[d.getMonth()] + y; }
+function fmtDay(s){ const d = parseDay(s); if(!d) return ""; return fmtBR(s); }
 function dueState(c){
   if(!c.due) return "";
   if(c.done) return "ok";
@@ -1326,10 +1412,8 @@ function renderModal(){
     h("div", {class:"row", style:"flex-wrap:wrap"}, h("button", {class:"btn", type:"button", onclick:() => patchCard(card.id, {assignees:meIn ? assignees.filter(a => a !== S.me.id) : assignees.concat(S.me.id)})}, meIn ? "Sair do cartão" : "Atribuir a mim"), waBtn),
     search, hitsBox);
 
-  const startIn = h("input", {id:"m-start", class:"field", type:"date", value:card.startDate || "", "aria-label":"Data de início"});
-  startIn.addEventListener("change", () => patchCard(card.id, {startDate:startIn.value || null}));
-  const due = h("input", {id:"m-due", class:"field", type:"date", value:card.due || "", "aria-label":"Data de entrega"});
-  due.addEventListener("change", () => patchCard(card.id, {due:due.value || null}));
+  const startIn = brDateInput({id:"m-start", value:card.startDate || "", ariaLabel:"Data de início", onChange:v => patchCard(card.id, {startDate:v})});
+  const due = brDateInput({id:"m-due", value:card.due || "", ariaLabel:"Data de entrega", onChange:v => patchCard(card.id, {due:v})});
   const done = h("input", {id:"m-done", type:"checkbox", checked:!!card.done});
   done.addEventListener("change", () => patchCard(card.id, {done:done.checked}));
   const dueSec = h("div", {class:"m-sec"}, h("h3", null, "Datas e prazo"),
@@ -1526,12 +1610,12 @@ function renderModal(){
   const hrPct = estH > 0 ? Math.min(100, Math.round((loggedH / estH) * 100)) : 0;
   const hrOver = estH != null && estH > 0 && loggedH > estH;
   const logHIn = h("input", {id:"m-log-h", class:"field", type:"number", step:"0.25", min:"0.1", max:"1000", placeholder:"Horas", "aria-label":"Horas trabalhadas"});
-  const logDIn = h("input", {id:"m-log-d", class:"field", type:"date", value:toDayStr(new Date()), "aria-label":"Data do apontamento"});
+  const logDIn = brDateInput({id:"m-log-d", value:toDayStr(new Date()), ariaLabel:"Data do apontamento"});
   const logNIn = h("input", {id:"m-log-n", class:"field full", placeholder:"O que foi feito? (opcional)", maxlength:"300", "aria-label":"Nota do apontamento"});
   const submitTime = async () => {
     const hrs = Number(String(logHIn.value || "").replace(",", "."));
     if(!Number.isFinite(hrs) || hrs <= 0){ toast("Informe a quantidade de horas."); logHIn.focus(); return; }
-    const dt = logDIn.value || toDayStr(new Date());
+    const dt = logDIn.getIso() || toDayStr(new Date());
     const note = logNIn.value.trim();
     logHIn.value = ""; logNIn.value = "";
     S.dirty["m-log-h"] = false; S.dirty["m-log-n"] = false;
@@ -1571,7 +1655,7 @@ function renderModal(){
   const created = card.createdAt ? new Date(card.createdAt) : null;
   const side = h("div", {class:"m-side"}, lblSec, memSec, dueSec, hrsSec,
     h("div", {class:"m-sec"},
-      created ? h("div", {class:"side-meta"}, "Criado " + (card.createdBy ? "por " + nameOf(card.createdBy) + " " : "") + "em " + created.getDate() + " " + MONTHS[created.getMonth()] + " " + created.getFullYear()) : null,
+      created ? h("div", {class:"side-meta"}, "Criado " + (card.createdBy ? "por " + nameOf(card.createdBy) + " " : "") + "em " + fmtBR(toDayStr(created))) : null,
       card.updatedAt ? h("div", {class:"side-meta"}, "Atualizado " + ago(card.updatedAt) + (card.updatedBy ? " por " + nameOf(card.updatedBy) : "")) : null,
       h("button", {class:"btn danger", type:"button", style:"align-self:flex-start", onclick:() => deleteCard(card)}, "Excluir cartão")));
 
@@ -1836,10 +1920,8 @@ function renderTable(){
       h("button", {class:"btn primary", type:"button", onclick:exportTableXlsx}, h("span", {class:"ic", "data-i":"download"}), "Exportar Excel")));
 
   /* Filtros */
-  const fromIn = h("input", {id:"t-from", type:"date", value:tf.from || "", "aria-label":"Data de início"});
-  fromIn.addEventListener("change", () => { S.table.from = fromIn.value; S.table.preset = "custom"; scheduleRender(); });
-  const toIn = h("input", {id:"t-to", type:"date", value:tf.to || "", "aria-label":"Data de fim"});
-  toIn.addEventListener("change", () => { S.table.to = toIn.value; S.table.preset = "custom"; scheduleRender(); });
+  const fromIn = brDateInput({id:"t-from", value:tf.from || "", ariaLabel:"Data de início", onChange:v => { S.table.from = v || ""; S.table.preset = "custom"; scheduleRender(); }});
+  const toIn = brDateInput({id:"t-to", value:tf.to || "", ariaLabel:"Data de fim", onChange:v => { S.table.to = v || ""; S.table.preset = "custom"; scheduleRender(); }});
 
   const presets = [
     {id:"friday", label:"Desde sexta passada"},
