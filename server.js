@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pool, q, tx } from './db.js';
+import { mailConfigured, sendMail } from './mailer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const {
@@ -66,6 +67,7 @@ function optId(v) {
   if (typeof v !== 'string' || !UUID_RE.test(v)) throw bad('Identificador inválido.');
   return v.toLowerCase();
 }
+const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 function safeEqual(x, y) {
   const ax = crypto.createHash('sha256').update(String(x)).digest();
   const ay = crypto.createHash('sha256').update(String(y)).digest();
@@ -388,7 +390,11 @@ const requireAdmin = (req, res, next) => {
 
 app.get('/api/config', a(async (req, res) => {
   const r = await q('SELECT EXISTS (SELECT 1 FROM users) AS has');
-  res.json({ inviteRequired: !!INVITE_CODE, hasUsers: r.rows[0].has });
+  res.json({
+    inviteRequired: !!INVITE_CODE,
+    hasUsers: r.rows[0].has,
+    recovery: { whatsapp: waConfigured(), email: mailConfigured() },
+  });
 }));
 
 app.post('/api/auth/register', a(async (req, res) => {
@@ -431,7 +437,7 @@ app.post('/api/auth/login', a(async (req, res) => {
   if (isLimited(key)) throw new HttpError(429, 'Muitas tentativas. Aguarde alguns minutos.');
   const email = text(req.body.email, 200, 'E-mail').toLowerCase();
   const password = text(req.body.password, 200, 'Senha', { trim: false });
-  const r = await q('SELECT id, name, email, is_admin, active, password_hash FROM users WHERE email = $1', [email]);
+  const r = await q('SELECT id, name, email, phone, is_admin, active, password_hash FROM users WHERE email = $1', [email]);
   const u = r.rows[0];
   // Compara mesmo quando o e-mail não existe, para não revelar quais e-mails têm conta
   const ok = await bcrypt.compare(password, u ? u.password_hash : DUMMY_HASH);
@@ -443,6 +449,108 @@ app.post('/api/auth/login', a(async (req, res) => {
   await regenerate(req);
   req.session.userId = u.id;
   res.json(mapUser(u));
+}));
+
+app.post('/api/auth/forgot', a(async (req, res) => {
+  const key = 'forgot:' + req.ip;
+  if (isLimited(key)) throw new HttpError(429, 'Muitas solicitações. Aguarde alguns minutos.');
+  noteFailure(key);
+  const email = text(req.body.email, 200, 'E-mail').toLowerCase();
+  if (!EMAIL_RE.test(email)) throw bad('E-mail inválido.');
+
+  const genericMsg = 'Se houver uma conta ativa com esse e-mail e um canal configurado (WhatsApp ou e-mail), enviamos um código de 6 dígitos válido por 15 minutos.';
+  const uRes = await q('SELECT id, name, email, phone, active FROM users WHERE email = $1', [email]);
+  const u = uRes.rows[0];
+  if (!u || !u.active) return res.json({ ok: true, message: genericMsg });
+
+  const code = String(crypto.randomInt(100000, 1000000));
+  const hash = sha256(`${email}:${code}`);
+  const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+  await tx(async (c) => {
+    await c.query(`UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND kind = 'code' AND used_at IS NULL`, [u.id]);
+    await c.query(
+      `INSERT INTO password_resets (id, user_id, token_hash, kind, expires_at) VALUES ($1, $2, $3, 'code', $4)`,
+      [crypto.randomUUID(), u.id, hash, expiresAt],
+    );
+  });
+
+  const baseUrl = APP_URL || `${req.protocol}://${req.get('host')}`;
+  const delivered = [];
+  if (u.phone && waConfigured()) {
+    try {
+      if ((await getWaState()) === 'open') {
+        const waMsg = `🔐 *Recuperação de senha — Quadro da Equipe*\n\nOlá, ${u.name}!\nSeu código de verificação é: *${code}*\n\nEle vale por 15 minutos. Se você não pediu essa troca, ignore esta mensagem.\n${baseUrl}`;
+        const sent = await sendWhatsApp({ userId: u.id, phone: u.phone, recipient: u.name, message: waMsg, kind: 'recovery' });
+        if (sent.status === 'sent') delivered.push('whatsapp');
+      }
+    } catch (e) { console.error('Falha envio código WhatsApp:', e.message); }
+  }
+  if (mailConfigured()) {
+    try {
+      await sendMail({
+        to: u.email,
+        subject: 'Código para redefinir sua senha — Quadro da Equipe',
+        text: `Olá, ${u.name}!\n\nSeu código para redefinir a senha no Quadro da Equipe é: ${code}\n\nEle expira em 15 minutos.\nAcesse: ${baseUrl}\n\nSe você não solicitou isso, basta ignorar este e-mail.`,
+        html: `<p>Olá, <b>${u.name}</b>!</p><p>Seu código para redefinir a senha no <b>Quadro da Equipe</b> é:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px;margin:16px 0">${code}</p><p>Este código expira em <b>15 minutos</b>.</p><p style="color:#666;font-size:12px">Se você não solicitou essa troca, ignore este e-mail.</p>`,
+      });
+      delivered.push('email');
+    } catch (e) { console.error('Falha envio código E-mail:', e.message); }
+  }
+  if (!delivered.length) console.warn(`Recuperação de senha solicitada para ${u.email}, mas nenhum canal (WhatsApp/E-mail) pôde entregar.`);
+  res.json({ ok: true, message: genericMsg });
+}));
+
+app.get('/api/auth/reset-info', a(async (req, res) => {
+  const token = String(req.query.token || '').trim();
+  if (!/^[0-9a-f]{40,128}$/i.test(token)) return res.json({ valid: false });
+  const r = await q(
+    `SELECT u.name, u.email FROM password_resets p JOIN users u ON u.id = p.user_id
+     WHERE p.token_hash = $1 AND p.kind = 'link' AND p.used_at IS NULL AND p.expires_at > now() AND u.active = true`,
+    [sha256(token)],
+  );
+  if (!r.rowCount) return res.json({ valid: false });
+  res.json({ valid: true, name: r.rows[0].name, email: r.rows[0].email });
+}));
+
+app.post('/api/auth/reset', a(async (req, res) => {
+  const key = 'reset:' + req.ip;
+  if (isLimited(key)) throw new HttpError(429, 'Muitas tentativas. Aguarde alguns minutos.');
+  const password = text(req.body.password, 200, 'Nova senha', { trim: false });
+  if (password.length < 8) throw bad('A senha precisa ter pelo menos 8 caracteres.');
+
+  const token = req.body.token ? String(req.body.token).trim() : '';
+  let row;
+  if (token) {
+    const r = await q(
+      `SELECT p.id, p.user_id, u.email FROM password_resets p JOIN users u ON u.id = p.user_id
+       WHERE p.token_hash = $1 AND p.kind = 'link' AND p.used_at IS NULL AND p.expires_at > now() AND u.active = true`,
+      [sha256(token)],
+    );
+    row = r.rows[0];
+    if (!row) { noteFailure(key); throw bad('Link inválido ou expirado. Peça um novo ao administrador.'); }
+  } else {
+    const email = text(req.body.email, 200, 'E-mail').toLowerCase();
+    const code = String(req.body.code || '').replace(/\D/g, '');
+    if (!EMAIL_RE.test(email) || code.length !== 6) {
+      noteFailure(key);
+      throw bad('Informe o e-mail e o código de 6 dígitos.');
+    }
+    const r = await q(
+      `SELECT p.id, p.user_id, u.email FROM password_resets p JOIN users u ON u.id = p.user_id
+       WHERE u.email = $1 AND p.token_hash = $2 AND p.kind = 'code' AND p.used_at IS NULL AND p.expires_at > now() AND u.active = true`,
+      [email, sha256(`${email}:${code}`)],
+    );
+    row = r.rows[0];
+    if (!row) { noteFailure(key); throw bad('Código inválido ou expirado.'); }
+  }
+
+  const hash = await bcrypt.hash(password, 12);
+  await tx(async (c) => {
+    await c.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, row.user_id]);
+    await c.query('UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [row.user_id]);
+    await c.query(`DELETE FROM "session" WHERE sess->>'userId' = $1`, [row.user_id]);
+  });
+  res.json({ ok: true, email: row.email });
 }));
 
 app.post('/api/auth/logout', (req, res) => {
@@ -459,6 +567,20 @@ app.patch('/api/me', requireAuth, a(async (req, res) => {
   const r = await q('UPDATE users SET phone = $1 WHERE id = $2 RETURNING id, name, email, phone, is_admin, active', [phone, req.user.id]);
   emit('users', {});
   res.json(mapUser(r.rows[0]));
+}));
+
+app.post('/api/me/password', requireAuth, a(async (req, res) => {
+  const curPw = text(req.body.currentPassword, 200, 'Senha atual', { trim: false });
+  const newPw = text(req.body.newPassword, 200, 'Nova senha', { trim: false });
+  if (newPw.length < 8) throw bad('A nova senha precisa ter pelo menos 8 caracteres.');
+  const r = await q('SELECT password_hash FROM users WHERE id = $1', [req.user.id]);
+  if (!r.rowCount || !(await bcrypt.compare(curPw, r.rows[0].password_hash))) {
+    throw bad('Senha atual incorreta.');
+  }
+  const hash = await bcrypt.hash(newPw, 12);
+  await q('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, req.user.id]);
+  await q(`DELETE FROM "session" WHERE sess->>'userId' = $1 AND sid <> $2`, [req.user.id, req.sessionID]);
+  res.json({ ok: true });
 }));
 
 app.get('/api/users', requireAuth, a(async (req, res) => {
@@ -542,6 +664,34 @@ app.patch('/api/admin/users/:id', requireAuth, requireAdmin, a(async (req, res) 
   }
   emit('users', {});
   res.json({ ...mapUser(r.rows[0]), createdAt: r.rows[0].created_at });
+}));
+
+app.post('/api/admin/users/:id/reset-link', requireAuth, requireAdmin, a(async (req, res) => {
+  const uRes = await q('SELECT id, name, email, phone, active FROM users WHERE id = $1', [req.params.id]);
+  if (!uRes.rowCount) throw notFound();
+  const u = uRes.rows[0];
+  if (!u.active) throw bad('Reative a conta antes de gerar um link de redefinição.');
+  const token = crypto.randomBytes(24).toString('hex');
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  await tx(async (c) => {
+    await c.query(`UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND kind = 'link' AND used_at IS NULL`, [u.id]);
+    await c.query(
+      `INSERT INTO password_resets (id, user_id, token_hash, kind, expires_at) VALUES ($1, $2, $3, 'link', $4)`,
+      [crypto.randomUUID(), u.id, sha256(token), expiresAt],
+    );
+  });
+  const baseUrl = (APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+  const url = `${baseUrl}/?reset=${token}`;
+  let waSent = false;
+  if (req.body.sendWhatsApp === true && u.phone && waConfigured() && (await getWaState()) === 'open') {
+    const sent = await sendWhatsApp({
+      senderId: req.user.id, userId: u.id, phone: u.phone, recipient: u.name,
+      message: `🔐 *Link para definir nova senha — Quadro da Equipe*\n\nOlá, ${u.name}! Acesse o link abaixo para criar uma nova senha (válido por 24h):\n${url}`,
+      kind: 'recovery',
+    });
+    waSent = sent.status === 'sent';
+  }
+  res.status(201).json({ url, expiresAt: expiresAt.toISOString(), waSent });
 }));
 
 /* ---------- Eventos em tempo real ---------- */

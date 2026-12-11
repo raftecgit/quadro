@@ -135,6 +135,18 @@ CREATE TABLE IF NOT EXISTS whatsapp_messages (
 );
 CREATE INDEX IF NOT EXISTS wa_msg_created_idx ON whatsapp_messages(created_at DESC);
 
+CREATE TABLE IF NOT EXISTS password_resets (
+  id         uuid PRIMARY KEY,
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash text NOT NULL,
+  kind       text NOT NULL DEFAULT 'code',
+  expires_at timestamptz NOT NULL,
+  used_at    timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS pw_resets_user_idx ON password_resets(user_id);
+CREATE INDEX IF NOT EXISTS pw_resets_hash_idx ON password_resets(token_hash);
+
 -- Sessões de login (usada pelo connect-pg-simple)
 CREATE TABLE IF NOT EXISTS "session" (
   "sid"    varchar NOT NULL COLLATE "default",

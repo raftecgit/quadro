@@ -38,7 +38,8 @@ const I = {
   users:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="6" cy="5.5" r="2.3"/><path d="M2 13a4 4 0 0 1 8 0"/><circle cx="11.3" cy="6.2" r="1.7"/><path d="M10.5 10a3 3 0 0 1 3.5 3"/></svg>',
   wa:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M8 2a5.8 5.8 0 0 0-5 8.7L2.2 14l3.4-.8A5.8 5.8 0 1 0 8 2z"/><path d="M6.1 5.7c-.2-.4-.4-.4-.6-.4h-.4c-.2 0-.5.2-.6.5-.2.4-.5 1.1.2 2.2.7 1.1 1.8 1.9 2.9 2.2 1.1.3 1.4.1 1.7-.1.3-.2.6-.6.6-.9 0-.2-.1-.3-.3-.4l-.9-.4c-.2-.1-.3-.1-.5.1l-.3.4c-.1.1-.2.1-.4 0-.4-.2-1.1-.7-1.4-1.3-.1-.2 0-.3.1-.4l.3-.3c.1-.1.1-.2.1-.4l-.4-.9z" stroke-width="1.1"/></svg>',
   img:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="2.8" width="12" height="10.4" rx="1.6"/><circle cx="5.5" cy="6.2" r="1.1"/><path d="M2.5 11.8l3.2-3.2 2.3 2.3 2.2-2.2 3.3 3.1"/></svg>',
-  cal:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.2" y="3.2" width="11.6" height="10.6" rx="1.6"/><path d="M5 1.8v2.6M11 1.8v2.6M2.2 6.6h11.6"/></svg>'
+  cal:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.2" y="3.2" width="11.6" height="10.6" rx="1.6"/><path d="M5 1.8v2.6M11 1.8v2.6M2.2 6.6h11.6"/></svg>',
+  key:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="8.5" r="3"/><path d="M8 6.5l5.5-3.5M11.3 4.4l1.4 1.6M9.5 5.6l1.2 1.3"/></svg>'
 };
 
 /* ---------- Estado ---------- */
@@ -449,40 +450,117 @@ async function mutate(fn){
   }
 }
 
-/* ---------- Login ---------- */
-let authMode = "login";
-function showAuth(msg){
+/* ---------- Login e Recuperação de Senha ---------- */
+let authMode = "login", resetToken = null, resetTarget = null;
+function showAuth(msg, okMsg){
   S.started = false;
   stopEvents();
   $("#app").hidden = true;
   $("#auth").hidden = false;
   S.openCard = null; $("#modalRoot").replaceChildren(); closePop();
-  setAuthMode(S.config.hasUsers ? "login" : "register");
+  setAuthMode(resetToken ? "resetLink" : (S.config.hasUsers ? "login" : "register"));
   $("#authErr").textContent = msg || "";
+  $("#authOk").textContent = okMsg || "";
 }
-function setAuthMode(mode){
+function setAuthMode(mode, opts){
+  opts = opts || {};
   authMode = mode;
   const reg = mode === "register";
-  $("#authTitle").textContent = reg ? (S.config.hasUsers ? "Criar conta" : "Primeiro acesso") : "Entrar";
-  $("#authHint").textContent = reg
-    ? (S.config.hasUsers ? "Crie sua conta para usar o quadro da equipe." : "Crie a primeira conta. Ela será a de administrador.")
-    : "Use o e-mail e a senha da sua conta.";
+  const forgot = mode === "forgot";
+  const reset = mode === "reset";
+  const resetLink = mode === "resetLink";
+  const login = mode === "login";
+
   $("#rowName").hidden = !reg;
+  $("#rowEmail").hidden = resetLink;
+  $("#rowCode").hidden = !reset;
+  $("#rowPass").hidden = forgot;
+  $("#rowPass2").hidden = !(reset || resetLink);
   $("#rowInvite").hidden = !(reg && S.config.inviteRequired);
-  $("#aPass").autocomplete = reg ? "new-password" : "current-password";
-  $("#authSubmit").textContent = reg ? "Criar conta" : "Entrar";
-  $("#authErr").textContent = "";
+  $("#rowForgotLink").hidden = !(login && S.config.hasUsers);
+
+  $("#aPassLbl").textContent = (reset || resetLink) ? "Nova senha" : "Senha";
+  $("#aPass").autocomplete = login ? "current-password" : "new-password";
+  if(opts.email) $("#aEmail").value = opts.email;
+  if(!opts.keepMsg){ $("#authErr").textContent = ""; $("#authOk").textContent = ""; }
+  if(opts.okMsg) $("#authOk").textContent = opts.okMsg;
+
+  const rec = (S.config && S.config.recovery) || {};
+  const chs = [rec.whatsapp ? "WhatsApp" : null, rec.email ? "e-mail" : null].filter(Boolean);
+  const chTxt = chs.length ? ("pelo " + chs.join(" ou ")) : "pelo canal configurado (ou peça um link ao administrador)";
+
+  if(reg){
+    $("#authTitle").textContent = S.config.hasUsers ? "Criar conta" : "Primeiro acesso";
+    $("#authHint").textContent = S.config.hasUsers ? "Crie sua conta para usar o quadro da equipe." : "Crie a primeira conta. Ela será a de administrador.";
+    $("#authSubmit").textContent = "Criar conta";
+  } else if(forgot){
+    $("#authTitle").textContent = "Recuperar senha";
+    $("#authHint").textContent = "Informe seu e-mail para receber um código de 6 dígitos " + chTxt + ".";
+    $("#authSubmit").textContent = "Enviar código";
+  } else if(reset){
+    $("#authTitle").textContent = "Redefinir senha";
+    $("#authHint").textContent = "Digite o código de 6 dígitos recebido e escolha sua nova senha (mín. 8 caracteres).";
+    $("#authSubmit").textContent = "Salvar nova senha";
+  } else if(resetLink){
+    $("#authTitle").textContent = "Definir nova senha";
+    $("#authHint").textContent = resetTarget
+      ? ("Conta: " + resetTarget.name + " (" + resetTarget.email + "). Escolha uma nova senha com pelo menos 8 caracteres.")
+      : "Escolha uma nova senha com pelo menos 8 caracteres.";
+    $("#authSubmit").textContent = "Salvar nova senha";
+  } else {
+    $("#authTitle").textContent = "Entrar";
+    $("#authHint").textContent = "Use o e-mail e a senha da sua conta.";
+    $("#authSubmit").textContent = "Entrar";
+  }
+
   const sw = $("#authSwitch");
-  sw.replaceChildren(reg ? "Já tem conta? " : "Ainda não tem conta? ",
-    h("button", {type:"button", onclick:() => setAuthMode(reg ? "login" : "register")}, reg ? "Entrar" : "Criar conta"));
-  setTimeout(() => (reg ? $("#aName") : $("#aEmail")).focus(), 0);
+  if(forgot){
+    sw.replaceChildren(
+      h("button", {type:"button", onclick:() => setAuthMode("reset")}, "Já tenho o código"),
+      " · ",
+      h("button", {type:"button", onclick:() => setAuthMode("login")}, "Voltar para entrar"));
+  } else if(reset){
+    sw.replaceChildren(
+      h("button", {type:"button", onclick:() => setAuthMode("forgot")}, "Reenviar código"),
+      " · ",
+      h("button", {type:"button", onclick:() => setAuthMode("login")}, "Voltar para entrar"));
+  } else if(resetLink){
+    sw.replaceChildren(
+      h("button", {type:"button", onclick:() => { resetToken = null; resetTarget = null; setAuthMode("login"); }}, "Voltar para entrar"));
+  } else {
+    sw.replaceChildren(reg ? "Já tem conta? " : "Ainda não tem conta? ",
+      h("button", {type:"button", onclick:() => setAuthMode(reg ? "login" : "register")}, reg ? "Entrar" : "Criar conta"));
+  }
+  const focusEl = reg ? $("#aName") : reset ? $("#aCode") : resetLink ? $("#aPass") : $("#aEmail");
+  setTimeout(() => focusEl && focusEl.focus(), 0);
 }
 function bindAuth(){
+  $("#forgotBtn").addEventListener("click", () => setAuthMode("forgot"));
   $("#authForm").addEventListener("submit", async e => {
     e.preventDefault();
     const btn = $("#authSubmit"); btn.disabled = true;
     $("#authErr").textContent = "";
+    $("#authOk").textContent = "";
     try {
+      if(authMode === "forgot"){
+        const email = $("#aEmail").value.trim();
+        const r = await api("POST", "/api/auth/forgot", {email});
+        $("#aCode").value = ""; $("#aPass").value = ""; $("#aPass2").value = "";
+        setAuthMode("reset", {email, okMsg:r.message});
+        return;
+      }
+      if(authMode === "reset" || authMode === "resetLink"){
+        const p1 = $("#aPass").value, p2 = $("#aPass2").value;
+        if(p1 !== p2){ $("#authErr").textContent = "As duas senhas não conferem."; return; }
+        const body = authMode === "resetLink"
+          ? {token:resetToken, password:p1}
+          : {email:$("#aEmail").value.trim(), code:$("#aCode").value.trim(), password:p1};
+        const r = await api("POST", "/api/auth/reset", body);
+        resetToken = null; resetTarget = null;
+        $("#aPass").value = ""; $("#aPass2").value = ""; $("#aCode").value = "";
+        setAuthMode("login", {email:r.email, okMsg:"Senha redefinida com sucesso! Agora você já pode entrar."});
+        return;
+      }
       const body = {email:$("#aEmail").value, password:$("#aPass").value};
       let me;
       if(authMode === "register"){
@@ -509,18 +587,32 @@ async function logout(){
 /* ---------- Inicialização ---------- */
 async function boot(){
   const params = new URLSearchParams(window.location.search);
+  const qReset = params.get("reset");
   const qView = params.get("view");
   const qBoard = params.get("board");
   if(qBoard) lsSet("board", qBoard);
   const pickView = (qView === "board" || qView === "table" || qView === "tasks" || qView === "wa") ? qView : lsGet("view");
   S.view = (pickView === "table" || pickView === "tasks" || pickView === "wa") ? pickView : "board";
   if(qView) lsSet("view", S.view);
-  if(qView || qBoard){ try { history.replaceState(null, "", "/"); } catch(e){} }
+  if(qView || qBoard || qReset){ try { history.replaceState(null, "", "/"); } catch(e){} }
   applyTablePreset("friday");
   hydrateIcons(document);
   bindAuth();
   bindHeader();
   try { S.config = await api("GET", "/api/config"); } catch(e){}
+  if(qReset){
+    try {
+      const info = await api("GET", "/api/auth/reset-info?token=" + encodeURIComponent(qReset));
+      if(info && info.valid){
+        resetToken = qReset;
+        resetTarget = info;
+        showAuth();
+        return;
+      }
+    } catch(e){}
+    showAuth("Este link de redefinição é inválido ou já expirou. Solicite um novo código abaixo.");
+    return;
+  }
   try { S.me = await api("GET", "/api/me"); }
   catch(e){
     if(e.status === 401) return showAuth();
@@ -1074,8 +1166,35 @@ function userMenu(anchor){
           toast(upd.phone ? "WhatsApp salvo: " + fmtPhone(upd.phone) : "WhatsApp removido.");
         } catch(err){ toast(err.message); }
       }, {icon:"wa"}),
+      menuItem("Alterar minha senha", openChangePassword, {icon:"key"}),
       S.me.isAdmin ? menuItem("Gerenciar equipe (Admin)", openAdminUsers, {icon:"users"}) : null,
       menuItem("Sair", logout));
+  });
+}
+function openChangePassword(){
+  const curIn = h("input", {class:"field", type:"password", autocomplete:"current-password", maxlength:"200"});
+  const newIn = h("input", {class:"field", type:"password", autocomplete:"new-password", placeholder:"Mínimo 8 caracteres", maxlength:"200"});
+  const confIn = h("input", {class:"field", type:"password", autocomplete:"new-password", maxlength:"200"});
+  const errBox = h("div", {class:"auth-err"});
+  openDialog({
+    title:"Alterar minha senha",
+    body:h("div", {style:"display:flex;flex-direction:column;gap:10px"},
+      errBox,
+      h("label", null, "Senha atual", curIn),
+      h("label", null, "Nova senha", newIn),
+      h("label", null, "Confirmar nova senha", confIn)),
+    actions:[
+      {label:"Cancelar"},
+      {label:"Salvar senha", kind:"primary", onClick:async () => {
+        errBox.textContent = "";
+        if(newIn.value.length < 8){ errBox.textContent = "A nova senha precisa ter pelo menos 8 caracteres."; return false; }
+        if(newIn.value !== confIn.value){ errBox.textContent = "As duas senhas não conferem."; return false; }
+        try {
+          await api("POST", "/api/me/password", {currentPassword:curIn.value, newPassword:newIn.value});
+          toast("Senha alterada com sucesso!");
+        } catch(err){ errBox.textContent = err.message; return false; }
+      }}
+    ]
   });
 }
 
@@ -1154,6 +1273,14 @@ async function openAdminUsers(){
                   toast("Senha de " + u.name + " alterada.");
                 } catch(err){ toast(err.message); }
               }}, "Redefinir senha"),
+              h("button", {class:"btn", type:"button", disabled:!u.active, title:"Gerar link de 24h para o usuário criar a própria senha", onclick:async () => {
+                try {
+                  const sendWa = u.phone ? confirm("Deseja também enviar o link de troca de senha direto no WhatsApp de " + u.name + "?") : false;
+                  const r = await api("POST", "/api/admin/users/" + u.id + "/reset-link", {sendWhatsApp:sendWa});
+                  try { await navigator.clipboard.writeText(r.url); } catch(e){}
+                  prompt("Link válido por 24h para " + u.name + (r.waSent ? " (já enviado no WhatsApp e copiado!)" : " (copiado! Envie para a pessoa):"), r.url);
+                } catch(err){ toast(err.message); }
+              }}, "Link de troca"),
               h("button", {class:"btn", type:"button", disabled:isMe, title:isMe ? "Você não pode alterar seu próprio nível" : null, onclick:async () => {
                 try {
                   const upd = await api("PATCH", "/api/admin/users/" + u.id, {isAdmin:!u.isAdmin});
@@ -2430,7 +2557,7 @@ function renderWhatsApp(){
         }}, "Enviar resumo de prazos agora")) : null));
 
   /* Card 3: Histórico */
-  const kindLabel = {manual:"Manual", card:"Cartão", assign:"Atribuição", comment:"Comentário", daily:"Resumo diário"};
+  const kindLabel = {manual:"Manual", card:"Cartão", assign:"Atribuição", comment:"Comentário", daily:"Resumo diário", recovery:"Recuperação"};
   const histRows = w.messages.length ? w.messages.map(m => h("tr", null,
     h("td", {class:"t-date"}, ago(m.at)),
     h("td", null, h("b", null, m.recipient || "—"), h("div", {class:"side-meta"}, fmtPhone(m.phone))),

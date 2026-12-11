@@ -225,6 +225,10 @@ body.modal-open{overflow:hidden}
 .auth-card .btn{height:40px;justify-content:center}
 .auth-err{background:color-mix(in oklab, var(--danger) 12%, var(--surface));color:var(--danger-ink);border-radius:8px;padding:8px 10px;font-size:13px}
 .auth-err:empty{display:none}
+.auth-ok{background:color-mix(in oklab, #3f9a5b 14%, var(--surface));color:var(--ok-ink);border-radius:8px;padding:8px 10px;font-size:13px}
+.auth-ok:empty{display:none}
+.auth-forgot{display:flex;justify-content:flex-end;margin-top:-6px}
+.auth-forgot button{border:0;background:transparent;color:var(--accent);font-size:12.5px;font-weight:600;padding:0;text-decoration:underline}
 .auth-switch{font-size:13px;color:var(--muted);text-align:center}
 .auth-switch button{border:0;background:transparent;color:var(--accent);font-weight:600;padding:0;text-decoration:underline}
 .user-btn{border:0;background:transparent;border-radius:50%;padding:0}
