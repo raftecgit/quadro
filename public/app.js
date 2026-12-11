@@ -47,7 +47,7 @@ const S = {
   me:null, users:[], names:{}, config:{inviteRequired:false, hasUsers:true},
   boards:[], boardId:null, lists:[], cards:[], boardLoaded:false, lastSync:null,
   view:"board",
-  table:{from:"", to:"", preset:"friday", label:"all", assignee:"all", lists:new Set(), includeUndated:false, q:"", sortCol:"list", sortDir:"asc"},
+  table:{from:"", to:"", preset:"friday", dateMode:"start", label:"all", assignee:"all", lists:new Set(), includeUndated:false, q:"", sortCol:"list", sortDir:"asc"},
   myTasks:{scope:"assigned", showDone:false, loaded:false, loading:false, boards:[], lists:[], cards:[]},
   wa:{loaded:false, loading:false, configured:false, state:"close", instance:"", settings:{enabled:true, notifyAssign:true, notifyComment:true, notifyDueDaily:false, dailyHour:"08:30"}, qrcode:null, pairingCode:null, messages:[], selected:new Set(), draft:"", sending:false, connecting:false},
   activity:{cardId:null, items:[], loading:false},
@@ -1824,13 +1824,27 @@ function tableDueState(c){
   if(diff <= 2) return "soon";
   return "";
 }
-function cardInPeriod(c, from, to, includeUndated){
+function cardInPeriod(c, from, to, includeUndated, mode){
   if(!from && !to) return true;
   const s = c.startDate || "";
   const e = c.due || "";
-  if(!s && !e) return !!includeUndated;
   const f = from || "0000-01-01";
   const t = to || "9999-12-31";
+  const m = mode || "start";
+  if(m === "start"){
+    if(!s) return !!includeUndated;
+    return s >= f && s <= t;
+  }
+  if(m === "due"){
+    if(!e) return !!includeUndated;
+    return e >= f && e <= t;
+  }
+  if(m === "either"){
+    if(!s && !e) return !!includeUndated;
+    return (s && s >= f && s <= t) || (e && e >= f && e <= t);
+  }
+  // overlap ("Em execução no período")
+  if(!s && !e) return !!includeUndated;
   const lo = (s && e) ? (s <= e ? s : e) : (s || e);
   const hi = (s && e) ? (s <= e ? e : s) : (s || e);
   return lo <= t && hi >= f;
@@ -1839,7 +1853,7 @@ function tableRows(){
   const tf = S.table;
   const listIdx = new Map(S.lists.map((l, i) => [l.id, i]));
   const rows = S.cards.filter(c => {
-    if(!cardInPeriod(c, tf.from, tf.to, tf.includeUndated)) return false;
+    if(!cardInPeriod(c, tf.from, tf.to, tf.includeUndated, tf.dateMode)) return false;
     if(tf.label !== "all" && !(c.labels || []).includes(tf.label)) return false;
     if(tf.assignee === "__none__"){ if((c.assignees || []).length) return false; }
     else if(tf.assignee !== "all"){ if(!(c.assignees || []).includes(tf.assignee)) return false; }
@@ -2047,8 +2061,15 @@ function renderTable(){
       h("button", {class:"btn primary", type:"button", onclick:exportTableXlsx}, h("span", {class:"ic", "data-i":"download"}), "Exportar Excel")));
 
   /* Filtros */
-  const fromIn = brDateInput({id:"t-from", value:tf.from || "", ariaLabel:"Data de início", onChange:v => { S.table.from = v || ""; S.table.preset = "custom"; scheduleRender(); }});
-  const toIn = brDateInput({id:"t-to", value:tf.to || "", ariaLabel:"Data de fim", onChange:v => { S.table.to = v || ""; S.table.preset = "custom"; scheduleRender(); }});
+  const dateModeSel = h("select", {id:"t-dmode", "aria-label":"Campo de data filtrado"},
+    h("option", {value:"start", selected:tf.dateMode === "start"}, "Data de início"),
+    h("option", {value:"due", selected:tf.dateMode === "due"}, "Data de entrega"),
+    h("option", {value:"either", selected:tf.dateMode === "either"}, "Início ou entrega"),
+    h("option", {value:"overlap", selected:tf.dateMode === "overlap"}, "Em execução no período"));
+  dateModeSel.addEventListener("change", () => { S.table.dateMode = dateModeSel.value; scheduleRender(); });
+
+  const fromIn = brDateInput({id:"t-from", value:tf.from || "", ariaLabel:"Data inicial do filtro", onChange:v => { S.table.from = v || ""; S.table.preset = "custom"; scheduleRender(); }});
+  const toIn = brDateInput({id:"t-to", value:tf.to || "", ariaLabel:"Data final do filtro", onChange:v => { S.table.to = v || ""; S.table.preset = "custom"; scheduleRender(); }});
 
   const presets = [
     {id:"friday", label:"Desde sexta passada"},
@@ -2108,8 +2129,9 @@ function renderTable(){
 
   const filterCard = h("section", {class:"t-filters", "aria-label":"Filtros da tabela"},
     h("div", {class:"t-frow"},
-      h("label", {class:"t-field"}, "Data de início", fromIn),
-      h("label", {class:"t-field"}, "Data de fim", toIn),
+      h("label", {class:"t-field"}, "Filtrar por", dateModeSel),
+      h("label", {class:"t-field"}, "De", fromIn),
+      h("label", {class:"t-field"}, "Até", toIn),
       presetBar,
       hasPeriod ? h("label", {class:"check-row", style:"cursor:pointer;font-size:12.5px;padding-bottom:6px;margin-left:4px"}, undatedChk, "Incluir sem data") : null),
     h("div", {class:"t-frow"}, listBtns),
@@ -2193,9 +2215,16 @@ function renderTable(){
   const tableCard = h("section", {class:"t-card"},
     h("div", {class:"t-scroll"}, h("table", {class:"t-table"}, thead, tbody)));
 
+  const modeDesc = {
+    start:"Exibindo cartões cuja Data de início está dentro do período escolhido.",
+    due:"Exibindo cartões cuja Data de entrega está dentro do período escolhido.",
+    either:"Exibindo cartões cuja Data de início ou Data de entrega está dentro do período escolhido.",
+    overlap:"Exibindo cartões em execução que cruzam o período escolhido (do início até a entrega)."
+  }[tf.dateMode] || "";
+
   const foot = h("footer", {class:"t-foot"},
     h("div", null, rows.length + (rows.length === 1 ? " cartão." : " cartões.") + " Clique no nome de uma coluna para ordenar ou em uma linha para abrir o cartão."),
-    h("div", null, "O filtro de período usa apenas a Data de início e a Data de entrega do projeto (não a data de cadastro). Cartões sem nenhuma dessas datas ficam ocultos quando há período selecionado — marque “Incluir sem data” ou clique em “Todos” para exibi-los."));
+    h("div", null, (hasPeriod ? modeDesc + " " : "") + "Cartões sem a data filtrada ficam ocultos enquanto houver período — marque “Incluir sem data” ou clique em “Todos” para exibi-los."));
 
   area.replaceChildren(h("div", {class:"t-wrap"}, head, filterCard, kpis, tableCard, foot));
   hydrateIcons(area);
